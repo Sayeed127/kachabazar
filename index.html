@@ -247,6 +247,8 @@ body.go .nav>*{animation:fade 1s cubic-bezier(.2,.7,.2,1) backwards;animation-de
 #pdesc{font-size:max(14px,calc(17*var(--w)));color:var(--ink);margin-top:calc(26*var(--w))}
 .backbtn{display:inline-flex;align-items:center;gap:.7em;margin-top:max(28px,calc(40*var(--w)));height:max(44px,calc(50*var(--w)));padding:0 max(22px,calc(30*var(--w)));background:var(--ink);color:#fff;font:500 max(13px,calc(16*var(--w)))/1 var(--cond);letter-spacing:.12em;text-transform:uppercase;transition:background .2s}
 .backbtn:hover{background:#2a2640}
+.arr-side{display:none}
+@media (orientation:portrait) and (max-width:1100px){ .arr-side{display:grid} }
 /* vegetable search, shown over the aisle and the detail page */
 .finder{position:fixed;z-index:32;top:max(8px,calc(10*var(--u)));right:max(12px,calc(20*var(--u)));width:40px;color:var(--ink);transition:width .3s cubic-bezier(.2,.7,.2,1)}
 .finder.open{width:min(calc(100vw - 24px),320px)}
@@ -380,6 +382,7 @@ body.go .finder{transition:opacity .6s .4s}
   <div class="arrows">
     <button class="arr" type="button" data-act="prev" aria-label="Previous basket"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4M10 6l-6 6 6 6"/></svg></button>
     <button class="arr" type="button" data-act="next" aria-label="Next basket"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>
+    <button class="arr arr-side" type="button" data-act="side" aria-label="Look at the other side of the aisle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg></button>
   </div>
   <div class="hint">
     <span class="mask"><span class="rise" id="hint1">Scroll or drag to walk round</span></span>
@@ -547,7 +550,7 @@ const smallMQ = matchMedia('(max-width: 819px), (orientation: portrait) and (max
 const isSmall = () => smallMQ.matches;
 const isPortraitSmall = () => isSmall() && innerWidth < innerHeight;
 const TAU = Math.PI * 2, STEP = TAU / 36;
-const Dval = () => isPortraitSmall() ? 0.14 + 0.9 * STEP : 0.14;
+const Dval = () => isPortraitSmall() ? (window.__D ?? 0.21) : 0.14;
 
 /* ================= DOM state ================= */
 const gal = $('#gallery'), pageEl = $('#page'), listEl = $('#list'), drawer = $('#drawer'), pill = $('#pill');
@@ -790,6 +793,7 @@ document.addEventListener('click', e => {
     case 'bag': drawer.classList.contains('open') ? closeDrawer() : openDrawer(); break;
     case 'closebag': closeDrawer(); break;
     case 'prev': room && room.step(-1); break;
+    case 'side': room && room.flip(); break;
     case 'next': room && room.step(1); break;
     case 'qminus': qty = Math.max(1, qty - 1); $('#qty').textContent = qty; break;
     case 'qplus': qty = Math.min(9, qty + 1); $('#qty').textContent = qty; break;
@@ -1240,9 +1244,19 @@ function buildRoom(){
   }, undefined, () => console.warn('3D models failed to load:', file)));
 
   /* ---------- camera model ---------- */
-  const walkPose = () => isPortraitSmall() ? { r: 15.4, yaw: -0.42, y: 1.90, pitch: -0.10 } : { r: 15.6, yaw: -0.30, y: 1.92, pitch: -0.12 };
+  /* on a tall phone screen the view is narrow, so the walker stands close to one shelf and looks along it; a button swaps sides */
+  let side = 'outer';
+  const PHONE = { outer: { r: 14.7, yaw: 0.55, y: 1.90, pitch: -0.16 }, inner: { r: 15.7, yaw: -0.95, y: 1.90, pitch: -0.16 } };
+  const walkPose = () => isPortraitSmall() ? { ...(window.__W || PHONE)[side] } : { r: 15.6, yaw: -0.30, y: 1.92, pitch: -0.12 };
+  function flip(){
+    side = side === 'outer' ? 'inner' : 'outer';
+    if (mode === 'focus') { mode = 'walk'; focused = null; settled = false; hidePill(); setHint(false); target = cur.th + Dval(); }
+    /* stop where a basket on that side sits in the middle of the view */
+    target = side === 'outer' ? Math.round((target - 0.21) / STEP) * STEP + 0.21 : Math.round((target - 0.301) / (TAU / 24)) * (TAU / 24) + 0.301;
+    startGlide({ ...walkPose(), th: target }, 800, { walk: true });
+  }
   const focusPose = wall => {
-    const d = isPortraitSmall() ? 4.3 : 3.9;
+    const d = isPortraitSmall() ? 3.6 : 3.9;
     return { r: wall === 'outer' ? R - d : RIN + d, yaw: wall === 'outer' ? Math.PI / 2 : -Math.PI / 2, y: 2.05, pitch: -0.19 };
   };
   let target = Dval();
@@ -1369,7 +1383,7 @@ function buildRoom(){
   function resize(){
     const w = gal.clientWidth || innerWidth, h = gal.clientHeight || innerHeight;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.fov = w >= h ? 56 : 70; camera.updateProjectionMatrix();
+    camera.aspect = w / h; camera.fov = w >= h ? 56 : (window.__F || 78); camera.updateProjectionMatrix();
     if (mode === 'focus' && focused && !glide) { Object.assign(cur, focusPose(focused.userData.wall)); hidePill(); if (settled) requestAnimationFrame(autoPill); }
   }
   addEventListener('resize', resize); resize();
@@ -1402,7 +1416,7 @@ function buildRoom(){
   }
   requestAnimationFrame(frame);
 
-  return { intro, step, back, focusPrint };
+  return { intro, step, back, focusPrint, flip };
 }
 </script>
 </body>
