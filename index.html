@@ -1285,6 +1285,12 @@ function buildRoom(){
   }
   function step(d){
     if (mode === 'focus') { back(); return; }
+    if (isPortraitSmall()) {
+      /* on a phone the arrows follow the screen: the right arrow brings in the next basket from the right, on either side */
+      const inner = side === 'inner', G = inner ? TAU / 24 : STEP, off = inner ? 0.301 : 0.21, dd = inner ? d : -d;
+      target = (Math.round((target - off) / G) - dd) * G + off;
+      return;
+    }
     const D = Dval();
     target = (Math.round((target - D) / STEP) - d) * STEP + D;
   }
@@ -1349,7 +1355,10 @@ function buildRoom(){
         pd.a0 = target; pd.x = e.clientX; pd.y = e.clientY;
         return;
       }
-      target = pd.a0 + (Math.abs(dx) > Math.abs(dy) ? dx : dy) * (isSmall() ? -0.0042 : 0.0022);
+      /* sideways swipes drag the shelf with the finger, so the sign flips when facing the inner (left) shelf on a phone */
+      const sideways = Math.abs(dx) > Math.abs(dy);
+      const k = !isSmall() ? 0.0022 : (sideways && isPortraitSmall() && side === 'inner') ? 0.0042 : -0.0042;
+      target = pd.a0 + (sideways ? dx : dy) * k;
       return;
     }
     if (e.pointerType === 'touch') return;
